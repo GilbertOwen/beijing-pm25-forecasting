@@ -2,16 +2,13 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/GilbertOwen/deep-learning-gslc/blob/main/RNN_LSTM_PM25_Forecasting.ipynb)
 
-Deep Learning GSLC: RNN and LSTM practice.
-This project uses the last 24 hours of air-quality and weather data to forecast PM2.5 pollution for each of the next 12 hours. It compares a **SimpleRNN** and an **LSTM** against two simple baselines.
+For this Deep Learning GSLC, we use the last 24 hours of PM2.5 and weather readings to predict the next 12 hours in Beijing. We train a SimpleRNN and an LSTM in TensorFlow/Keras and compare them with persistence and Ridge regression.
 
 | | |
 |---|---|
-| **Name / NIM** | _fill in_ |
+| **Name / NIM** | Gilbert Owen / 2802432220 |
 | **Notebook** | [`RNN_LSTM_PM25_Forecasting.ipynb`](RNN_LSTM_PM25_Forecasting.ipynb) (runs in Google Colab on CPU in a few minutes) |
 | **Framework** | TensorFlow / Keras |
-
-**Result in one line:** the LSTM reached a test MAE of **33.2 µg/m³**. That is 11% better than the naive "no change" forecast and 5% better than linear regression, with most of the gain at 6–12 hours ahead. It was only marginally better than the SimpleRNN (33.8 µg/m³).
 
 ---
 
@@ -27,15 +24,15 @@ This project uses the last 24 hours of air-quality and weather data to forecast 
 
 ## 1. Introduction
 
-A **Recurrent Neural Network (RNN)** reads a sequence one step at a time and keeps a hidden state that summarises everything it has seen so far:
+A recurrent neural network (RNN) reads one time step at a time. It updates its hidden state as it reads, so each step can use information from earlier steps. The formula below shows the update for a SimpleRNN.
 
 ```
 h_t = tanh(W_x · x_t + W_h · h_{t-1} + b)
 ```
 
-This makes RNNs a natural fit for time series, where the order of observations matters. The weakness of the plain (Simple) RNN is training: the gradient is multiplied by `W_h` at every step back in time, so it tends to vanish or explode. In practice the network struggles to learn dependencies that span many steps.
+During training, the gradient goes back through these updates. It can get very small or very large, which makes it harder to learn from steps farther back.
 
-The **Long Short-Term Memory (LSTM)** network (Hochreiter & Schmidhuber, 1997) adds a separate **cell state** `c_t` controlled by three gates:
+An LSTM (Hochreiter & Schmidhuber, 1997) adds a cell state. Three gates control what that state keeps, adds, and passes to the hidden state.
 
 | Gate | Role |
 |---|---|
@@ -43,21 +40,17 @@ The **Long Short-Term Memory (LSTM)** network (Hochreiter & Schmidhuber, 1997) a
 | Input gate `i_t` | what new information to write |
 | Output gate `o_t` | what part of the cell state to expose as `h_t` |
 
-Because the cell state is updated mostly *additively* (`c_t = f_t ⊙ c_{t-1} + i_t ⊙ c̃_t`), gradients can flow across many time steps. The cost is about four times the parameters of a SimpleRNN with the same number of units.
+The LSTM adds new information to the part of the old cell state it keeps. This gives the gradient a more direct path across time steps. The recurrent layer also has four times as many parameters as a SimpleRNN layer of the same size.
 
-**Goal of this project:** apply both architectures to a real forecasting problem under identical conditions and answer two questions honestly:
-1. Do they beat simple, non-deep-learning baselines?
-2. Is the LSTM actually better than the SimpleRNN on this task?
+We want to see if either model improves on the baselines and how much difference the LSTM makes.
 
 ---
 
 ## 2. Case Description
 
-**Problem.** Fine particulate matter (PM2.5, particles < 2.5 µm) penetrates deep into the lungs and is linked to respiratory and cardiovascular disease. Large Asian cities, including Jakarta, regularly reach "unhealthy" PM2.5 levels. An hours-ahead forecast lets people and authorities act *before* an episode: moving school activities indoors, warning sensitive groups, or scheduling traffic restrictions.
+A PM2.5 forecast a few hours ahead gives people time to change outdoor plans. For example, a school could move activities indoors if it expects a pollution spike.
 
-**Why a recurrent model?** PM2.5 depends on the *recent sequence* of conditions, not just the current snapshot. Pollution builds up over hours of calm, humid air and is cleared by a shift to a strong north-west wind. The same set of readings in a different order implies a different future.
-
-**Formulation:** many-to-one sequence regression with a multi-step output.
+The order of the readings matters. A few hours of rising PM2.5 followed by a wind change tells us something different from the same readings in reverse order. We give each model a 24-hour window and predict all 12 hours ahead in one pass.
 
 | Item | Value |
 |---|---|
@@ -68,16 +61,15 @@ Because the cell state is updated mostly *additively* (`c_t = f_t ⊙ c_{t-1} + 
 | Metrics | MAE and RMSE in µg/m³, R², MAE per forecast hour, MAE on high-pollution hours (> 150 µg/m³) |
 | Split | chronological: **train 2010–2012**, **validation 2013**, **test 2014** |
 
-The chronological split matters. A random split would put hours from the same pollution episode in both train and test, which inflates scores. Here the model is tested on a year it has never seen.
+We split the data by year. With a random split, nearby hours from the same pollution episode could end up in both training and test windows.
 
 ---
 
 ## 3. Data Description
 
-**Dataset:** *Beijing PM2.5 Data*, UCI Machine Learning Repository ([dataset page](https://archive.ics.uci.edu/dataset/381/beijing+pm2+5+data); Liang et al., 2015). It contains hourly PM2.5 measured at the US Embassy in Beijing, joined with weather observations from Beijing Capital International Airport.
+We use the Beijing PM2.5 dataset from UCI. It combines hourly PM2.5 readings from the US Embassy in Beijing with weather readings from Beijing Capital International Airport. The CSV has 43,824 rows and 13 columns and covers every hour from 2010 to 2014.
 
-* **Size:** 43,824 rows (every hour from 2010-01-01 00:00 to 2014-12-31 23:00), 13 columns
-* **File:** a copy is included at [`data/pollution.csv`](data/pollution.csv) for reproducibility. The notebook re-downloads it if missing. See the UCI page for license terms.
+The repo includes a copy at [data/pollution.csv](data/pollution.csv). The notebook downloads a copy if the local file is missing. UCI lists Liang et al. (2015) as the introductory paper and provides the dataset under CC BY 4.0. [UCI dataset](https://archive.ics.uci.edu/dataset/381/beijing%2Bpm2%2B5%2Bdata)
 
 | Column | Description | Unit / type |
 |---|---|---|
@@ -105,28 +97,28 @@ No other column has missing values.
 
 ![EDA overview](figures/eda_overview.png)
 
-**What the exploration shows:**
-* **Strong short-term memory:** autocorrelation of PM2.5 is 0.97 at a 1-hour lag, 0.75 at 6 h, 0.56 at 12 h and 0.40 at 24 h. The last value is a very strong 1-hour forecast, and its usefulness decays over the 12-hour horizon.
-* **Heavy right skew:** most hours are below 150 µg/m³, but rare episodes reach close to 1,000 µg/m³, and these dominate RMSE.
-* **Daily and seasonal cycles:** levels peak around midnight and bottom out in mid-afternoon, and are higher from October to February.
-* **Wind matters:** mean PM2.5 is 70 µg/m³ under north-west wind but 126 µg/m³ when the wind is calm or variable.
+From the histogram, we can see that PM2.5 is right-skewed. The median is 72 µg/m³ and the maximum is 994 µg/m³. Large errors on those peaks can raise RMSE.
+
+In the hourly plot, average PM2.5 is highest around midnight and lowest in the afternoon. The monthly plot shows higher averages from October to February. We also got an average of about 70 µg/m³ with north-west wind and 126 µg/m³ when the wind was calm or variable.
+
+Autocorrelation drops from 0.97 at 1 hour to 0.75 at 6 hours, 0.56 at 12 hours and 0.40 at 24 hours. This helps explain why the last reading gives a good forecast for the next hour.
 
 ### Preprocessing
 
 | Step | Detail |
 |---|---|
-| Missing values | linear interpolation of PM2.5 gaps ≤ 6 h; windows touching longer gaps are **dropped**, because filling multi-day gaps would invent targets |
+| Missing values | Linear interpolation fills up to six consecutive missing readings inside a PM2.5 gap. We skip any window that still has missing values in the input or target. |
 | Encoding | one-hot wind direction; hour and month as sin/cos so the cycle wraps around |
 | Extra feature | `log1p(PM2.5)` alongside raw PM2.5 to soften the skew |
 | Scaling | z-score, with statistics computed on **2010–2012 only** to avoid leakage |
 | Windowing | 24-hour input → 12-hour target. Samples: **23,544 train / 8,634 val / 8,530 test** |
-| Target | the networks predict the **change** from the last observed PM2.5; the last value is added back afterwards. This was chosen on the validation year (LSTM t+1 MAE 19.7 → 13.3 µg/m³) |
+| Target | We train the networks to predict the change from the last PM2.5 value in each input window and add that value back after prediction. On the 2013 validation set, LSTM t+1 MAE went from about 19.7 to 13.3 µg/m³ with this setup. |
 
 ---
 
 ## 4. Performance Analysis
 
-All numbers are on the held-out **2014 test year**. The neural networks were each trained with **3 random seeds**, and results are reported as mean ± standard deviation.
+We evaluate on the 2014 test set. For the overall scores and error by horizon, we score each of the three runs separately and average the results. Where a table shows ±, it gives the standard deviation across seeds.
 
 ### Overall results
 
@@ -160,6 +152,8 @@ Full table: [`results/mae_per_horizon.csv`](results/mae_per_horizon.csv)
 
 ![Forecast example](figures/forecast_example.png)
 
+For this plot and the error breakdown below, we average the three forecasts for each neural network before calculating errors.
+
 ### Error by pollution level (t+6, MAE in µg/m³)
 
 | Actual PM2.5 | Share of hours | Persistence | Ridge | SimpleRNN | LSTM |
@@ -172,17 +166,20 @@ Full table: [`results/mae_per_horizon.csv`](results/mae_per_horizon.csv)
 
 ### Interpretation
 
-1. **The recurrent models do help, but modestly.** The LSTM lowers average MAE by 11% compared with persistence and by 5% compared with Ridge regression, which sees exactly the same inputs. Part of the benefit therefore comes from the extra weather information (which Ridge also exploits), and part from the non-linear sequence modelling.
-2. **Gains grow with the horizon.** At t+1 nobody beats persistence: with a lag-1 autocorrelation of 0.97, "no change" is near-optimal. At 6–12 hours ahead, recent wind, humidity and pressure carry information that the current PM2.5 value alone does not, and the LSTM is 12–14% better than persistence.
-3. **LSTM vs SimpleRNN: slightly better, not decisively.** The MAE difference (0.64 µg/m³) is about 1.5 seed standard deviations, and RMSE is the same. The LSTM's advantage is clearest at t+12 (46.3 vs 47.4) and on extreme hours (81.5 vs 88.8 above 250 µg/m³). With a 24-step input, the SimpleRNN's vanishing-gradient problem has little room to show; a longer look-back would be a fairer test of the LSTM's memory.
-4. **The LSTM overfits fast.** In the learning curves, validation loss is lowest within the first 1–3 epochs and then rises while training loss keeps falling. With 3.6× the parameters of the SimpleRNN and a year-to-year distribution shift (2010–2012 → 2013), extra capacity is partly wasted. Early stopping with best-weight restore is what keeps the result competitive.
-5. **Main weakness: peaks.** Both networks under-predict severe pollution (LSTM mean bias of −46 µg/m³ on hours above 150 µg/m³) and react to sharp rises several hours late, as the February plot shows. On hours above 250 µg/m³, plain persistence is the most accurate method. Errors are pulled toward the average because MSE training is dominated by the many ordinary hours. For a health-alert system this is the most important limitation.
+From the overall results, the LSTM has the lowest MAE at 33.19 µg/m³. That is about 11% lower than persistence and 5% lower than Ridge. The gap between LSTM and SimpleRNN is 0.64 µg/m³, about 1.5 times either model's standard deviation across seeds. Their RMSE is nearly the same.
+
+At t+1, the four methods are between 11.82 and 11.95 µg/m³. SimpleRNN is 0.06 µg/m³ below persistence. By t+12, the LSTM reaches 46.30 µg/m³ and persistence reaches 53.43 µg/m³. That is a 13.3% drop in MAE.
+
+Looking at the learning curves, the LSTM reaches its lowest validation loss in the first 1–3 epochs. Training loss keeps going down after that.
+
+In the February example, both networks react late to sharp rises. At t+6, the LSTM forecast averaged across seeds has a mean error of −45.8 µg/m³ on hours above 150 µg/m³. On hours above 250 µg/m³, persistence has the lowest MAE of the four methods, at 77.1 µg/m³.
 
 ### Limitations and possible improvements
-* One station and one city in 2010–2014; results do not automatically transfer to Jakarta or to later years.
-* The models only see the past. Adding numerical **weather forecasts** for the next 12 hours would likely improve the onset of episodes more than any architecture change.
-* Worth trying: a longer look-back (72–168 h), recurrent dropout or fewer units against overfitting, a GRU or stacked LSTM, a loss that up-weights high-pollution hours, and an AQI-category classifier for alerts.
-* Hyperparameters were chosen with a small manual search on the 2013 validation year, not an exhaustive search.
+
+- The data comes from one PM2.5 station in Beijing from 2010 to 2014.
+- Interpolation runs before the split and can use a later reading to fill a missing input. Some targets are also interpolated. The saved results cover this retrospective setup.
+- We only use past weather as model features. We could try adding weather forecasts, a longer look-back, a smaller LSTM, a GRU, or a loss that gives more weight to pollution peaks. We could also try predicting AQI categories for alerts.
+- We chose the settings with a small manual search on the 2013 validation set.
 
 ---
 
@@ -202,9 +199,9 @@ Full table: [`results/mae_per_horizon.csv`](results/mae_per_horizon.csv)
 
 ### How to run
 
-**Google Colab (recommended):** click the **Open in Colab** badge at the top, then *Runtime → Run all*. All libraries are pre-installed in Colab and the dataset downloads automatically. A CPU runtime is enough; the full run takes a few minutes.
+In Google Colab, click the badge at the top and select **Runtime → Run all**. Choose a CPU runtime. The notebook downloads the dataset if it needs a copy.
 
-**Locally:**
+To run it locally, open a terminal in the repo folder.
 ```bash
 pip install -r requirements.txt
 jupyter notebook RNN_LSTM_PM25_Forecasting.ipynb
@@ -224,7 +221,7 @@ jupyter notebook RNN_LSTM_PM25_Forecasting.ipynb
 
 ### Key code
 
-**Sliding windows.** Every sample must lie inside one split and contain no unfilled gap:
+We keep a window if its input and target are in the same split and all values are available after interpolation. This excerpt shows the window loop.
 
 ```python
 LOOKBACK, HORIZON = 24, 12
@@ -238,11 +235,12 @@ def make_windows(mask):
         xw, yw = X_all[lo:t + 1], pm_scaled[t + 1:hi + 1]
         if np.isnan(xw).any() or np.isnan(yw).any():
             continue
-        X.append(xw); y.append(yw)
+        X.append(xw)
+        y.append(yw)
     return np.array(X), np.array(y)
 ```
 
-**Model.** SimpleRNN and LSTM share everything except the recurrent layer:
+We switch between SimpleRNN and LSTM and keep the rest of the model the same.
 
 ```python
 def build_model(cell, units=64):
@@ -257,7 +255,7 @@ def build_model(cell, units=64):
     return model
 ```
 
-**Training.** The network predicts the change from the last observation; early stopping is on the 2013 validation year:
+We train on the change from the last PM2.5 value in each window. Early stopping uses the 2013 validation set.
 
 ```python
 last_tr = X_tr[:, -1, 0:1]                       # last scaled PM2.5 of each window
@@ -270,11 +268,11 @@ pred = to_ugm3(model.predict(X_te) + X_te[:, -1, 0:1])   # back to µg/m³
 ```
 
 ### Environment used for the saved run
-Python 3.13, TensorFlow 2.21 (CPU), pandas 3.0, scikit-learn, matplotlib. TensorFlow training is not bit-for-bit reproducible across hardware, so a Colab re-run may differ slightly in the last digits.
+Python 3.13, TensorFlow 2.21 (CPU), pandas 3.0, scikit-learn, matplotlib. A new run in Colab can give slightly different scores.
 
 ---
 
 ## References
 * Hochreiter, S., & Schmidhuber, J. (1997). Long Short-Term Memory. *Neural Computation*, 9(8), 1735–1780.
-* Liang, X., Zou, T., Guo, B., Li, S., Zhang, H., Zhang, S., Huang, H., & Chen, S. X. (2015). Assessing Beijing's PM2.5 pollution: severity, weather impact, APEC and winter heating. *Proceedings of the Royal Society A*, 471.
-* Beijing PM2.5 Data, UCI Machine Learning Repository: https://archive.ics.uci.edu/dataset/381/beijing+pm2+5+data
+* Liang, X., Zou, T., Guo, B., Li, S., Zhang, H., Zhang, S., Huang, H., & Chen, S. X. (2015). Assessing Beijing's PM2.5 pollution: severity, weather impact, APEC and winter heating. *Proceedings of the Royal Society A*, 471(2182), 20150257. [Paper DOI](https://doi.org/10.1098/rspa.2015.0257)
+* Chen, S. (2015). Beijing PM2.5 [Dataset]. UCI Machine Learning Repository. [Dataset DOI](https://doi.org/10.24432/C5JS49)

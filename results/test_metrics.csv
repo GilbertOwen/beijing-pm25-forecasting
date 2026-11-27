@@ -1,0 +1,7 @@
+,MAE,RMSE,R2,MAE_high(>150),MAE_t+1,MAE_t+6,MAE_t+12,train_time_s
+Persistence,37.48,61.93,0.56,61.77,11.88,38.65,53.43,
+Ridge regression,34.98,53.92,0.67,62.99,11.95,36.31,48.32,
+SimpleRNN (mean of 3 seeds),33.83,52.64,0.68,59.56,11.82,34.95,47.35,16.04
+SimpleRNN (std across seeds),0.41,0.28,0.0,2.15,0.18,0.71,0.28,
+LSTM (mean of 3 seeds),33.19,52.63,0.68,58.05,11.89,34.09,46.3,25.6
+LSTM (std across seeds),0.43,0.79,0.01,2.28,0.19,0.48,0.62,
